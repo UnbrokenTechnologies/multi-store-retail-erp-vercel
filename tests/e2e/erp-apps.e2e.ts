@@ -33,7 +33,20 @@ for (const app of APPS) {
     await expect(page.getByText(app.titleText)).toBeVisible();
     await expect(page.getByText('Single-Company Multi-Store ERP')).toBeVisible();
     await expect(page.getByText('Multi-Tenant SaaS')).toHaveCount(0);
+    await expect(page.getByText('Supabase Auth & RLS Protected')).toHaveCount(0);
+    await expect(page.getByText('Authorized Company Personnel Only')).toBeVisible();
     await expect(page.getByPlaceholder('employee@company.com')).toBeVisible();
+
+    const unbrokenLink = page.locator('a[data-unbroken-brand]');
+    await expect(unbrokenLink).toBeVisible();
+    await expect(unbrokenLink).toHaveAttribute('href', 'https://www.unbroken-tech.in');
+    await expect(unbrokenLink).toHaveAttribute('target', '_blank');
+    const unbrokenLogo = unbrokenLink.locator('img[alt="Unbroken Technologies"]');
+    await expect(unbrokenLogo).toBeVisible();
+    const loaded = await unbrokenLogo.evaluate(
+      (img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0,
+    );
+    expect(loaded).toBe(true);
 
     const passwordInput = page.locator('#login-password');
     await expect(passwordInput).toHaveAttribute('type', 'password');
@@ -62,6 +75,15 @@ test('NestJS API health, single-company auth enforcement, and Swagger docs respo
 
   const unauthCompanies = await request.get(`http://127.0.0.1:${apiPort}/api/v1/companies`);
   expect(unauthCompanies.status()).toBe(401);
+
+  const publicBranding = await request.get(
+    `http://127.0.0.1:${apiPort}/api/v1/companies/public-branding`,
+  );
+  expect(publicBranding.status()).toBe(200);
+  const brandingBody = await publicBranding.json();
+  expect(brandingBody).toHaveProperty('name');
+  expect(brandingBody).toHaveProperty('logoUrl');
+  expect(brandingBody).toHaveProperty('faviconUrl');
 
   const docs = await request.get(`http://127.0.0.1:${apiPort}/api/docs`);
   expect(docs.status()).toBe(200);

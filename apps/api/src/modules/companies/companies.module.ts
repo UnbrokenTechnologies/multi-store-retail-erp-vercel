@@ -5,7 +5,7 @@ import { UpdateCompanyProfileSchema } from '@multi-store-retail-erp/validation';
 import { z } from 'zod';
 import { CurrentUser } from '../../common/current-user.decorator';
 import { AppCacheService } from '../../common/app-cache.service';
-import { RequirePermissions } from '../../common/permissions.decorator';
+import { Public, RequirePermissions } from '../../common/permissions.decorator';
 import { SingleCompanyService } from '../../common/single-company.service';
 import { SupabaseService } from '../../common/supabase.service';
 import { resolveCompanyId, resolveTenantId, unwrapSupabase } from '../../common/tenant-db.helper';
@@ -27,6 +27,43 @@ export class CompaniesController {
     private readonly singleCompanyService: SingleCompanyService,
     private readonly cache: AppCacheService,
   ) {}
+
+  @Public()
+  @Get('public-branding')
+  @ApiOperation({ summary: 'Get safe single-company branding (name, logo, favicon) for sign-in screens' })
+  async getPublicBranding() {
+    if (!this.supabaseService.isConfigured) {
+      return { name: null, logoUrl: null, faviconUrl: null };
+    }
+    try {
+      const binding = await this.singleCompanyService.getBinding();
+      return await this.cache.getOrLoad(`companies:public-branding:${binding.internalTenantId}`, 60_000, async () => {
+        const db = this.supabaseService.admin;
+        const [compRes, profileRes] = await Promise.all([
+          db
+            .from('companies')
+            .select('name')
+            .eq('tenant_id', binding.internalTenantId)
+            .eq('id', binding.companyId)
+            .maybeSingle(),
+          db
+            .from('settings')
+            .select('value')
+            .eq('tenant_id', binding.internalTenantId)
+            .eq('key', 'company.profile')
+            .maybeSingle(),
+        ]);
+        const extended = (profileRes.data?.value ?? {}) as Record<string, unknown>;
+        return {
+          name: (compRes.data?.name as string | undefined) ?? binding.companyName ?? null,
+          logoUrl: (extended.logoUrl as string | null) ?? null,
+          faviconUrl: (extended.faviconUrl as string | null) ?? null,
+        };
+      });
+    } catch {
+      return { name: null, logoUrl: null, faviconUrl: null };
+    }
+  }
 
   @Get('branding')
   @ApiOperation({ summary: 'Get active single-company branding (name, logo, favicon) for workspace shells' })
@@ -289,6 +326,7 @@ export class CompaniesController {
       .upsert({ tenant_id: tid, key: 'company.profile', value: merged }, { onConflict: 'tenant_id,key' });
     this.cache.invalidate(`companies:${tid}`);
     this.cache.invalidate(`companies:branding:${tid}`);
+    this.cache.invalidate(`companies:public-branding:${tid}`);
     this.cache.invalidatePrefix(`auth:ctx:${tid}:`);
 
     if (user.employeeId) {

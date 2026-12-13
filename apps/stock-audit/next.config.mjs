@@ -4,6 +4,7 @@ import { getNextPublicEnv } from '../../scripts/next-env.mjs';
 const isStaticExport = process.env.NEXT_OUTPUT_MODE === 'export';
 
 const nextConfig = {
+  devIndicators: false,
   distDir: process.env.NEXT_DIST_DIR || '.next',
   ...(isStaticExport ? { output: 'export', images: { unoptimized: true } } : {}),
   env: getNextPublicEnv(),

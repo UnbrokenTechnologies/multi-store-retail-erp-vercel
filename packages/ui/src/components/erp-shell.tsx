@@ -24,6 +24,7 @@ import { apiFetch } from '../lib/api-client';
 import { useErp } from '../providers/erp-context';
 import { cn } from '../lib/cn';
 import { Badge, Input } from './primitives';
+import { UnbrokenBrandBadge } from './unbroken-brand-badge';
 
 export interface NavItem {
   key: string;
@@ -103,6 +104,18 @@ export function ErpShell({
       setRegisters(reg);
       if (brand && (brand.name || brand.logoUrl || brand.faviconUrl)) {
         setBranding(brand);
+        try {
+          window.localStorage.setItem(
+            'erp_company_branding',
+            JSON.stringify({
+              name: brand.name ?? null,
+              logoUrl: brand.logoUrl ?? null,
+              faviconUrl: brand.faviconUrl ?? null,
+            }),
+          );
+        } catch {
+          // ignore storage quota errors
+        }
       }
       if (maint) {
         setMaintenanceStatus(maint);
@@ -134,7 +147,21 @@ export function ErpShell({
   useEffect(() => {
     const onBrandingUpdate = (evt: Event) => {
       const detail = (evt as CustomEvent<{ name?: string; logoUrl?: string | null; faviconUrl?: string | null }>).detail;
-      if (detail) setBranding(detail);
+      if (detail) {
+        setBranding(detail);
+        try {
+          window.localStorage.setItem(
+            'erp_company_branding',
+            JSON.stringify({
+              name: detail.name ?? null,
+              logoUrl: detail.logoUrl ?? null,
+              faviconUrl: detail.faviconUrl ?? null,
+            }),
+          );
+        } catch {
+          // ignore storage quota errors
+        }
+      }
     };
     window.addEventListener('erp-branding-updated', onBrandingUpdate);
     return () => window.removeEventListener('erp-branding-updated', onBrandingUpdate);
@@ -698,6 +725,13 @@ export function ErpShell({
           )}
           <main className="p-6 lg:p-7 max-w-[1600px] w-full mx-auto">{children}</main>
         </div>
+
+        <footer className="h-9 shrink-0 border-t border-slate-200/80 dark:border-slate-800/90 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm px-5 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+          <span className="truncate hidden sm:inline">
+            {branding.name || user?.companyName || 'RetailERP Enterprise'} · FY {activeFy.label}
+          </span>
+          <UnbrokenBrandBadge variant="inline" className="ml-auto" />
+        </footer>
       </div>
     </div>
   );

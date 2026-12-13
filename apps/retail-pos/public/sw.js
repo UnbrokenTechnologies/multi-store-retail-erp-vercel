@@ -3,8 +3,8 @@
 // - NEVER caches /api/* responses, Supabase auth tokens, or payment endpoints
 // - Does NOT force skipWaiting during active billing unless user triggers safe reload
 
-const SHELL_CACHE = 'retail-pos-shell-v1';
-const SHELL_URLS = ['/', '/manifest.json'];
+const SHELL_CACHE = 'retail-pos-shell-v2';
+const SHELL_URLS = ['/', '/manifest.json', '/unbroken-logo.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

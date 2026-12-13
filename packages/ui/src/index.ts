@@ -7,3 +7,4 @@ export * from './components/erp-shell';
 export * from './components/login-screen';
 export * from './components/report-export-actions';
 export * from './components/toast-viewport';
+export * from './components/unbroken-brand-badge';
