@@ -2,14 +2,24 @@
 
 import React, { useState } from 'react';
 import {
+  Activity,
+  ArrowLeftRight,
+  Award,
   Banknote,
   BarChart3,
+  Boxes,
   Building2,
   CalendarCheck,
+  ClipboardCheck,
   CreditCard,
   DatabaseBackup,
+  FileText,
+  IndianRupee,
   LayoutDashboard,
+  Receipt,
+  RotateCcw,
   Shield,
+  ShoppingBag,
   Store,
   Users,
   Warehouse,
@@ -37,7 +47,26 @@ const NAV_ITEMS: NavItem[] = [
   { key: 'payroll', label: 'Payroll & Advances', icon: <Banknote className="h-4 w-4" /> },
   { key: 'rbac', label: 'Roles & Matrix', icon: <Shield className="h-4 w-4" /> },
   { key: 'payments', label: 'Payments & Devices', icon: <CreditCard className="h-4 w-4" /> },
-  { key: 'reports', label: 'All Reports', icon: <BarChart3 className="h-4 w-4" /> },
+  {
+    key: 'reports',
+    label: 'Reports',
+    icon: <BarChart3 className="h-4 w-4" />,
+    children: [
+      { key: 'reports:overview', label: 'Summary & Stores', icon: <Store className="h-3.5 w-3.5" /> },
+      { key: 'reports:sales', label: 'Sales & Products', icon: <IndianRupee className="h-3.5 w-3.5" /> },
+      { key: 'reports:invoices', label: 'Sales Invoices', icon: <FileText className="h-3.5 w-3.5" /> },
+      { key: 'reports:gst', label: 'GST Tax Summary', icon: <Receipt className="h-3.5 w-3.5" /> },
+      { key: 'reports:returns', label: 'Sales Returns', icon: <RotateCcw className="h-3.5 w-3.5" /> },
+      { key: 'reports:payments', label: 'Payments', icon: <CreditCard className="h-3.5 w-3.5" /> },
+      { key: 'reports:memberships', label: 'Memberships', icon: <Award className="h-3.5 w-3.5" /> },
+      { key: 'reports:purchases', label: 'Purchases & Suppliers', icon: <ShoppingBag className="h-3.5 w-3.5" /> },
+      { key: 'reports:inventory', label: 'Stock & Valuation', icon: <Boxes className="h-3.5 w-3.5" /> },
+      { key: 'reports:transfers', label: 'Transfers & Movements', icon: <ArrowLeftRight className="h-3.5 w-3.5" /> },
+      { key: 'reports:audits', label: 'Stock Audits', icon: <ClipboardCheck className="h-3.5 w-3.5" /> },
+      { key: 'reports:payroll', label: 'HR & Payroll', icon: <Banknote className="h-3.5 w-3.5" /> },
+      { key: 'reports:activity', label: 'Activity Logs', icon: <Activity className="h-3.5 w-3.5" /> },
+    ],
+  },
   { key: 'backup-recovery', label: 'Backup & Recovery', icon: <DatabaseBackup className="h-4 w-4" /> },
 ];
 
@@ -54,6 +83,12 @@ export function CompanyAdminWorkspace() {
   }
   if (!user) return <LoginScreen appTitle="Company Admin" />;
 
+  const reportChildren = NAV_ITEMS.find((n) => n.key === 'reports')?.children ?? [];
+  const activeReportChild = reportChildren.find((c) => c.key === activeNav);
+  const breadcrumbs = activeReportChild
+    ? ['Reports', activeReportChild.label]
+    : [activeNav];
+
   return (
     <ErpShell
       appTitle="Company Admin"
@@ -61,7 +96,7 @@ export function CompanyAdminWorkspace() {
       navItems={NAV_ITEMS}
       activeNav={activeNav}
       onSelectNav={setActiveNav}
-      breadcrumbs={[activeNav]}
+      breadcrumbs={breadcrumbs}
     >
       {activeNav === 'dashboard' && <CompanyDashboardView />}
       {activeNav === 'company' && <CompanyProfileView />}
@@ -72,7 +107,9 @@ export function CompanyAdminWorkspace() {
       {activeNav === 'payroll' && <PayrollAdvancesView />}
       {activeNav === 'rbac' && <PermissionMatrixView />}
       {activeNav === 'payments' && <PaymentSettingsView />}
-      {activeNav === 'reports' && <CompanyReportsView />}
+      {(activeNav === 'reports' || activeNav.startsWith('reports:')) && (
+        <CompanyReportsView activeReportKey={activeNav} />
+      )}
       {activeNav === 'backup-recovery' && <BackupRecoveryView />}
     </ErpShell>
   );

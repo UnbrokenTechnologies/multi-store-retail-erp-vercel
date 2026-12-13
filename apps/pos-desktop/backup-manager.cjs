@@ -23,7 +23,8 @@ const { gunzipSync, gzipSync } = require('node:zlib');
 const POS_DIR_STRUCTURE = ['database', 'backups', 'logs', 'config', 'receipts'];
 
 function ensurePosDirectories(userDataRoot) {
-  const baseDir = resolve(userDataRoot, 'Retail ERP POS');
+  const folderName = (process.env.POS_USERDATA_FOLDER || '').trim() || 'Retail ERP POS Test';
+  const baseDir = resolve(userDataRoot, folderName);
   for (const sub of POS_DIR_STRUCTURE) {
     mkdirSync(join(baseDir, sub), { recursive: true });
   }

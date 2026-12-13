@@ -1,5 +1,6 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { isServerlessRuntime } from '@multi-store-retail-erp/config';
 import { AppCacheService } from '../../common/app-cache.service';
 import { Public } from '../../common/permissions.decorator';
 import { SupabaseService } from '../../common/supabase.service';
@@ -34,12 +35,18 @@ export class HealthController {
       }
       supabaseStatus = await this.cache.getOrLoad('health:supabase', 10_000, probe);
     }
+    const serverless = isServerlessRuntime();
     return {
       status: 'ok',
       service: 'retail-erp-api',
       timestamp: new Date().toISOString(),
       supabase: supabaseStatus,
       paymentMode: process.env.PAYMENT_MODE || 'MOCK',
+      runtimeMode: serverless ? 'serverless' : 'local_server',
+      schedulerMode:
+        serverless || process.env.DISABLE_IN_PROCESS_SCHEDULER === 'true'
+          ? 'external_cron'
+          : 'in_process',
     };
   }
 }

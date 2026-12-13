@@ -1,0 +1,11 @@
+name = "retail-erp-edge-gateway"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+[triggers]
+# 18:30 UTC = 00:00 IST (Daily Backup) | 19:00 UTC = 00:30 IST (Reconcile & Retry)
+crons = ["30 18 * * *", "0 19 * * *"]
+
+[vars]
+APP_NAME = "multi-store-retail-erp-vercel"
+# Set UPSTREAM_API_ORIGIN (e.g. https://api.your-tunnel.trycloudflare.com or Vercel test URL) via wrangler secret/vars

@@ -8,27 +8,28 @@ import {
 } from '@nestjs/common';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
   buildNonDbResourceManifest,
+  buildS3PresignedGetUrl,
+  deleteS3CompatibleObject,
   evaluateDueSchedulesIst,
   evaluateRetentionExpiry,
+  getS3CompatibleObject,
   packageEncryptedBackup,
   signBackupDownloadToken,
+  uploadS3CompatibleObject,
   verifyAndUnpackEncryptedBackup,
   verifyBackupDownloadToken,
   type BackupScheduleType,
   type BackupStorageProvider,
   type NonDbResourceManifest,
+  type S3CompatibleConfig,
 } from '@multi-store-retail-erp/backup-engine';
+import { isServerlessRuntime } from '@multi-store-retail-erp/config';
 import type { AuthenticatedContext } from '@multi-store-retail-erp/types';
 import { z } from 'zod';
 import { LocalBackupReportSchema, UpdateBackupSettingsSchema } from '@multi-store-retail-erp/validation';
@@ -72,6 +73,7 @@ export interface BackupArtifactRecord {
   storagePath: string;
   offsiteStoragePath: string | null;
   supabaseStoragePath: string | null;
+  s3ObjectKey?: string | null;
   pgDumpIncluded: boolean;
   plaintextSha256: string;
   ciphertextSha256: string;
@@ -265,7 +267,12 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    if (process.env.NODE_ENV === 'test' || !this.supabaseService.isConfigured) {
+    if (
+      process.env.NODE_ENV === 'test' ||
+      !this.supabaseService.isConfigured ||
+      isServerlessRuntime() ||
+      process.env.DISABLE_IN_PROCESS_SCHEDULER === 'true'
+    ) {
       return;
     }
     this.schedulerHandle = setInterval(() => {
@@ -281,6 +288,23 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  private getS3Config(): S3CompatibleConfig | null {
+    const endpoint = process.env.BACKUP_S3_ENDPOINT?.trim();
+    const bucket = process.env.BACKUP_S3_BUCKET?.trim();
+    const accessKeyId = process.env.BACKUP_S3_ACCESS_KEY_ID?.trim();
+    const secretAccessKey = process.env.BACKUP_S3_SECRET_ACCESS_KEY?.trim();
+    if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) {
+      return null;
+    }
+    return {
+      endpoint,
+      bucket,
+      region: process.env.BACKUP_S3_REGION?.trim() || 'auto',
+      accessKeyId,
+      secretAccessKey,
+    };
+  }
+
   private getBackupEncryptionKey(): string {
     const explicit = process.env.BACKUP_ENCRYPTION_KEY?.trim();
     if (explicit && explicit.length >= 16) {
@@ -292,11 +316,17 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
   }
 
   private resolvePrimaryBackupDir(): string {
+    if (isServerlessRuntime()) {
+      return resolve(tmpdir(), 'retail-erp-backups');
+    }
     const configured = process.env.BACKUP_STORAGE_DIR?.trim() || './data/backups';
     return resolve(process.cwd(), '../../', configured);
   }
 
   private resolveOffsiteBackupDir(): string {
+    if (isServerlessRuntime()) {
+      return resolve(tmpdir(), 'retail-erp-backups-offsite');
+    }
     return resolve(this.resolvePrimaryBackupDir(), '../backups-offsite');
   }
 
@@ -609,6 +639,7 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
       }
 
       let supabaseStoragePath: string | null = null;
+      let s3ObjectKey: string | null = null;
       if (provider === 'supabase_private') {
         const up = await this.tryUploadToSupabasePrivateBucket(
           `${params.tenantId}/${fileName}`,
@@ -617,11 +648,40 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
         if (up.uploaded) {
           supabaseStoragePath = `${up.bucket}/${params.tenantId}/${fileName}`;
         }
+      } else if (provider === 's3_compatible') {
+        const s3Cfg = this.getS3Config();
+        if (!s3Cfg) {
+          throw new Error(
+            'BACKUP_S3_ENDPOINT, BACKUP_S3_BUCKET, BACKUP_S3_ACCESS_KEY_ID, and BACKUP_S3_SECRET_ACCESS_KEY are required for s3_compatible (R2/S3) storage',
+          );
+        }
+        const keyPath = `${params.tenantId}/${fileName}`;
+        const up = await uploadS3CompatibleObject({
+          cfg: s3Cfg,
+          objectKey: keyPath,
+          body: packaged.envelopeJson,
+          contentType: 'application/json',
+        });
+        if (!up.ok) {
+          throw new Error(up.error || 'S3/R2 off-site backup upload failed');
+        }
+        s3ObjectKey = keyPath;
       }
 
       // Immediately verify checksum + AES-256-GCM decryption + gzip integrity
+      let verifyBuf: Buffer | string = readFileSync(primaryPath);
+      if (s3ObjectKey) {
+        const s3Cfg = this.getS3Config();
+        if (s3Cfg) {
+          const remoteRead = await getS3CompatibleObject({ cfg: s3Cfg, objectKey: s3ObjectKey });
+          if (!remoteRead.ok || !remoteRead.buffer) {
+            throw new Error(remoteRead.error || 'S3/R2 post-upload read-back verification failed');
+          }
+          verifyBuf = remoteRead.buffer;
+        }
+      }
       const verifyCheck = verifyAndUnpackEncryptedBackup({
-        envelopeRaw: readFileSync(primaryPath),
+        envelopeRaw: verifyBuf,
         masterKeyMaterial: key,
         expectedCiphertextSha256: packaged.ciphertextSha256,
         expectedPlaintextSha256: packaged.plaintextSha256,
@@ -650,6 +710,7 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
         storagePath: primaryPath,
         offsiteStoragePath: offsitePath,
         supabaseStoragePath,
+        s3ObjectKey,
         pgDumpIncluded: pgDump.available,
         plaintextSha256: packaged.plaintextSha256,
         ciphertextSha256: packaged.ciphertextSha256,
@@ -856,7 +917,20 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
       throw new NotFoundException(`Backup artifact ${artifactId} not found`);
     }
     const artifact = artifacts[idx];
-    if (!existsSync(artifact.storagePath)) {
+    let envelopeBuffer: Buffer | null = null;
+    if (artifact.s3ObjectKey) {
+      const s3Cfg = this.getS3Config();
+      if (s3Cfg) {
+        const remote = await getS3CompatibleObject({ cfg: s3Cfg, objectKey: artifact.s3ObjectKey });
+        if (remote.ok && remote.buffer) {
+          envelopeBuffer = remote.buffer;
+        }
+      }
+    }
+    if (!envelopeBuffer && existsSync(artifact.storagePath)) {
+      envelopeBuffer = readFileSync(artifact.storagePath);
+    }
+    if (!envelopeBuffer) {
       const failRec: BackupVerificationRecord = {
         id: randomUUID(),
         artifactId,
@@ -864,7 +938,7 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
         verified: false,
         checksumMatched: false,
         decryptionSucceeded: false,
-        notes: 'Backup file missing from storage path',
+        notes: 'Backup file missing from storage path and remote object storage',
         verifiedAt: new Date().toISOString(),
       };
       artifacts[idx] = { ...artifact, verified: false, verificationNotes: failRec.notes };
@@ -883,7 +957,7 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
     }
 
     const res = verifyAndUnpackEncryptedBackup({
-      envelopeRaw: readFileSync(artifact.storagePath),
+      envelopeRaw: envelopeBuffer,
       masterKeyMaterial: this.getBackupEncryptionKey(),
       expectedCiphertextSha256: artifact.ciphertextSha256,
       expectedPlaintextSha256: artifact.plaintextSha256,
@@ -958,13 +1032,35 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
       action: 'backup:download:token_issued',
       targetType: 'backup_artifact',
       targetId: artifactId,
-      details: { expiresAt: new Date(expiresAtMs).toISOString() },
+      details: { expiresAt: new Date(expiresAtMs).toISOString(), directS3: Boolean(artifact.s3ObjectKey) },
     });
+
+    if (artifact.s3ObjectKey) {
+      const s3Cfg = this.getS3Config();
+      if (s3Cfg) {
+        const directUrl = buildS3PresignedGetUrl({
+          cfg: s3Cfg,
+          objectKey: artifact.s3ObjectKey,
+          expiresInSeconds: 300,
+        });
+        return {
+          artifactId,
+          expiresAt: new Date(expiresAtMs).toISOString(),
+          token,
+          downloadUrl: directUrl,
+          directObjectStorage: true,
+          warning:
+            'Downloaded archive is AES-256-GCM encrypted. Encryption keys are never bundled with backup downloads.',
+        };
+      }
+    }
+
     return {
       artifactId,
       expiresAt: new Date(expiresAtMs).toISOString(),
       token,
       downloadUrl: `/backups/${artifactId}/file?token=${encodeURIComponent(token)}`,
+      directObjectStorage: false,
       warning:
         'Downloaded archive is AES-256-GCM encrypted. Encryption keys are never bundled with backup downloads.',
     };
@@ -987,7 +1083,21 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
     }
     const artifacts = await this.readSettingBucket<BackupArtifactRecord[]>(tenantId, 'dr.artifacts', []);
     const artifact = artifacts.find((a) => a.id === artifactId && !a.deletedAt);
-    if (!artifact || !existsSync(artifact.storagePath)) {
+    if (!artifact) {
+      throw new NotFoundException('Backup artifact unavailable');
+    }
+    let content: Buffer | null = null;
+    if (artifact.s3ObjectKey) {
+      const s3Cfg = this.getS3Config();
+      if (s3Cfg) {
+        const remote = await getS3CompatibleObject({ cfg: s3Cfg, objectKey: artifact.s3ObjectKey });
+        if (remote.ok && remote.buffer) content = remote.buffer;
+      }
+    }
+    if (!content && existsSync(artifact.storagePath)) {
+      content = readFileSync(artifact.storagePath);
+    }
+    if (!content) {
       throw new NotFoundException('Backup file unavailable on storage');
     }
     await this.appendRecoveryAuditLog({
@@ -999,7 +1109,7 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
     });
     return {
       filename: `${artifact.backupType}-${artifact.id.slice(0, 8)}.erpbak`,
-      content: readFileSync(artifact.storagePath),
+      content,
     };
   }
 
@@ -1020,6 +1130,12 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
     if (existsSync(target.storagePath)) rmSync(target.storagePath, { force: true });
     if (target.offsiteStoragePath && existsSync(target.offsiteStoragePath)) {
       rmSync(target.offsiteStoragePath, { force: true });
+    }
+    if (target.s3ObjectKey) {
+      const s3Cfg = this.getS3Config();
+      if (s3Cfg) {
+        await deleteS3CompatibleObject({ cfg: s3Cfg, objectKey: target.s3ObjectKey }).catch(() => {});
+      }
     }
     artifacts[idx] = { ...target, deletedAt: new Date().toISOString() };
     await this.writeSettingBucket(tenantId, 'dr.artifacts', artifacts);

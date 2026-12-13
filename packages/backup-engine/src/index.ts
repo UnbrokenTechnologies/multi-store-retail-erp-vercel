@@ -426,3 +426,220 @@ export function buildNonDbResourceManifest(params: {
     ],
   };
 }
+
+export interface S3CompatibleConfig {
+  endpoint: string;
+  bucket: string;
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+}
+
+function encodeRfc3986(str: string): string {
+  return encodeURIComponent(str).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+function hmacSha256(key: Buffer | string, msg: string): Buffer {
+  return createHmac('sha256', key).update(msg, 'utf8').digest();
+}
+
+function resolveS3ObjectUrl(cfg: S3CompatibleConfig, objectKey: string): URL {
+  const base = cfg.endpoint.replace(/\/+$/, '');
+  const cleanKey = objectKey.replace(/^\/+/, '');
+  const encodedPath = cleanKey
+    .split('/')
+    .map((seg) => encodeRfc3986(seg))
+    .join('/');
+  return new URL(`${base}/${encodeRfc3986(cfg.bucket)}/${encodedPath}`);
+}
+
+function buildSigV4SigningKey(secretAccessKey: string, dateStamp: string, region: string): Buffer {
+  const kDate = hmacSha256(`AWS4${secretAccessKey}`, dateStamp);
+  const kRegion = hmacSha256(kDate, region);
+  const kService = hmacSha256(kRegion, 's3');
+  return hmacSha256(kService, 'aws4_request');
+}
+
+export function buildS3SignedHeaders(params: {
+  method: 'PUT' | 'GET' | 'DELETE' | 'HEAD';
+  url: URL;
+  cfg: S3CompatibleConfig;
+  payloadHashHex: string;
+  contentType?: string;
+  now?: Date;
+}): Record<string, string> {
+  const now = params.now ?? new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const dateStamp = amzDate.slice(0, 8);
+  const region = params.cfg.region || 'auto';
+
+  const headersToSign: Record<string, string> = {
+    host: params.url.host,
+    'x-amz-content-sha256': params.payloadHashHex,
+    'x-amz-date': amzDate,
+  };
+  if (params.contentType) {
+    headersToSign['content-type'] = params.contentType;
+  }
+
+  const sortedKeys = Object.keys(headersToSign).sort();
+  const canonicalHeaders = sortedKeys.map((k) => `${k}:${headersToSign[k]}\n`).join('');
+  const signedHeaders = sortedKeys.join(';');
+  const canonicalUri = params.url.pathname || '/';
+  const canonicalQuery = params.url.search ? params.url.search.slice(1) : '';
+
+  const canonicalRequest = [
+    params.method,
+    canonicalUri,
+    canonicalQuery,
+    canonicalHeaders,
+    signedHeaders,
+    params.payloadHashHex,
+  ].join('\n');
+
+  const credentialScope = `${dateStamp}/${region}/s3/aws4_request`;
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    amzDate,
+    credentialScope,
+    computeSha256Hex(canonicalRequest),
+  ].join('\n');
+
+  const signingKey = buildSigV4SigningKey(params.cfg.secretAccessKey, dateStamp, region);
+  const signature = createHmac('sha256', signingKey).update(stringToSign, 'utf8').digest('hex');
+
+  return {
+    ...headersToSign,
+    Authorization: `AWS4-HMAC-SHA256 Credential=${params.cfg.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+  };
+}
+
+export function buildS3PresignedGetUrl(params: {
+  cfg: S3CompatibleConfig;
+  objectKey: string;
+  expiresInSeconds?: number;
+  now?: Date;
+}): string {
+  const now = params.now ?? new Date();
+  const expires = Math.max(60, Math.min(3600, params.expiresInSeconds ?? 300));
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const dateStamp = amzDate.slice(0, 8);
+  const region = params.cfg.region || 'auto';
+  const url = resolveS3ObjectUrl(params.cfg, params.objectKey);
+  const credentialScope = `${dateStamp}/${region}/s3/aws4_request`;
+
+  const queryParams: Array<[string, string]> = [
+    ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],
+    ['X-Amz-Credential', `${params.cfg.accessKeyId}/${credentialScope}`],
+    ['X-Amz-Date', amzDate],
+    ['X-Amz-Expires', String(expires)],
+    ['X-Amz-SignedHeaders', 'host'],
+  ];
+  queryParams.sort((a, b) => a[0].localeCompare(b[0]));
+  const canonicalQuery = queryParams
+    .map(([k, v]) => `${encodeRfc3986(k)}=${encodeRfc3986(v)}`)
+    .join('&');
+
+  const canonicalRequest = [
+    'GET',
+    url.pathname || '/',
+    canonicalQuery,
+    `host:${url.host}\n`,
+    'host',
+    'UNSIGNED-PAYLOAD',
+  ].join('\n');
+
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    amzDate,
+    credentialScope,
+    computeSha256Hex(canonicalRequest),
+  ].join('\n');
+
+  const signingKey = buildSigV4SigningKey(params.cfg.secretAccessKey, dateStamp, region);
+  const signature = createHmac('sha256', signingKey).update(stringToSign, 'utf8').digest('hex');
+
+  return `${url.origin}${url.pathname}?${canonicalQuery}&X-Amz-Signature=${signature}`;
+}
+
+export async function uploadS3CompatibleObject(params: {
+  cfg: S3CompatibleConfig;
+  objectKey: string;
+  body: Buffer | string;
+  contentType?: string;
+}): Promise<{ ok: boolean; status: number; objectKey: string; error?: string }> {
+  const buf = typeof params.body === 'string' ? Buffer.from(params.body, 'utf8') : params.body;
+  const url = resolveS3ObjectUrl(params.cfg, params.objectKey);
+  const payloadHashHex = computeSha256Hex(buf);
+  const headers = buildS3SignedHeaders({
+    method: 'PUT',
+    url,
+    cfg: params.cfg,
+    payloadHashHex,
+    contentType: params.contentType ?? 'application/octet-stream',
+  });
+  const res = await fetch(url.toString(), {
+    method: 'PUT',
+    headers: {
+      ...headers,
+      'content-length': String(buf.byteLength),
+    },
+    body: new Uint8Array(buf),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    return {
+      ok: false,
+      status: res.status,
+      objectKey: params.objectKey,
+      error: `S3/R2 PUT failed (${res.status}): ${errText.slice(0, 200)}`,
+    };
+  }
+  return { ok: true, status: res.status, objectKey: params.objectKey };
+}
+
+export async function getS3CompatibleObject(params: {
+  cfg: S3CompatibleConfig;
+  objectKey: string;
+}): Promise<{ ok: boolean; buffer?: Buffer; error?: string }> {
+  const url = resolveS3ObjectUrl(params.cfg, params.objectKey);
+  const headers = buildS3SignedHeaders({
+    method: 'GET',
+    url,
+    cfg: params.cfg,
+    payloadHashHex: computeSha256Hex(''),
+  });
+  const res = await fetch(url.toString(), {
+    method: 'GET',
+    headers,
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) {
+    return { ok: false, error: `S3/R2 GET failed (${res.status})` };
+  }
+  const ab = await res.arrayBuffer();
+  return { ok: true, buffer: Buffer.from(ab) };
+}
+
+export async function deleteS3CompatibleObject(params: {
+  cfg: S3CompatibleConfig;
+  objectKey: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const url = resolveS3ObjectUrl(params.cfg, params.objectKey);
+  const headers = buildS3SignedHeaders({
+    method: 'DELETE',
+    url,
+    cfg: params.cfg,
+    payloadHashHex: computeSha256Hex(''),
+  });
+  const res = await fetch(url.toString(), {
+    method: 'DELETE',
+    headers,
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok && res.status !== 404) {
+    return { ok: false, error: `S3/R2 DELETE failed (${res.status})` };
+  }
+  return { ok: true };
+}

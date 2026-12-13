@@ -51,11 +51,17 @@ export function LoginScreen({ appTitle }: { appTitle: string }) {
   }
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#F8FAFC] dark:bg-[#0B1120]">
-      <div className="hidden lg:flex lg:col-span-5 bg-[#0F172A] text-white flex-col justify-between p-10 border-r border-slate-800">
-        <div>
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#F3F5F9] dark:bg-[#070C18]">
+      <div
+        className="hidden lg:flex lg:col-span-5 bg-[#0B1220] text-white flex-col justify-between p-10 border-r border-slate-800/90 relative overflow-hidden"
+        style={{
+          backgroundImage:
+            'radial-gradient(circle at 18% 15%, rgba(37, 99, 235, 0.22), transparent 45%), radial-gradient(circle at 85% 85%, rgba(29, 78, 216, 0.14), transparent 42%)',
+        }}
+      >
+        <div className="relative z-10">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-lg bg-[#2563EB] flex items-center justify-center font-bold text-sm tracking-tight text-white">
+            <div className="h-9 w-9 rounded-lg bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] flex items-center justify-center font-bold text-sm tracking-tight text-white shadow-[0_4px_14px_rgba(37,99,235,0.45)] ring-1 ring-white/20">
               RE
             </div>
             <div>
@@ -69,22 +75,22 @@ export function LoginScreen({ appTitle }: { appTitle: string }) {
           </div>
 
           <div className="mt-14 space-y-4">
-            <div className="inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-medium text-blue-300">
+            <div className="inline-flex items-center gap-2 rounded-full border border-blue-400/25 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-300">
               <Terminal className="h-3.5 w-3.5" />
               {appTitle} Workspace
             </div>
             <h1 className="text-3xl font-semibold tracking-tight leading-tight text-white">
               Unified Multi-Store Retail Operations, Inventory &amp; GST Billing
             </h1>
-            <p className="text-sm text-slate-300 leading-relaxed max-w-md">
+            <p className="text-sm text-slate-300/90 leading-relaxed max-w-md">
               Internal enterprise ERP built for high-throughput POS counters, store-to-store stock
               transfers, physical stock audits, and role-governed financial control.
             </p>
           </div>
 
-          <div className="mt-10 space-y-3.5 border-t border-slate-800 pt-8">
-            <div className="flex items-start gap-3">
-              <CheckCircle2 className="h-4 w-4 text-[#16A34A] mt-0.5 shrink-0" />
+          <div className="mt-10 space-y-3 border-t border-white/10 pt-8">
+            <div className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+              <CheckCircle2 className="h-4 w-4 text-[#22C55E] mt-0.5 shrink-0" />
               <div>
                 <div className="text-xs font-semibold text-slate-100">
                   Store &amp; Billing Counter Access Control
@@ -94,8 +100,8 @@ export function LoginScreen({ appTitle }: { appTitle: string }) {
                 </div>
               </div>
             </div>
-            <div className="flex items-start gap-3">
-              <CheckCircle2 className="h-4 w-4 text-[#16A34A] mt-0.5 shrink-0" />
+            <div className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+              <CheckCircle2 className="h-4 w-4 text-[#22C55E] mt-0.5 shrink-0" />
               <div>
                 <div className="text-xs font-semibold text-slate-100">
                   Exact Minor-Unit GST &amp; Hybrid Payments
@@ -105,8 +111,8 @@ export function LoginScreen({ appTitle }: { appTitle: string }) {
                 </div>
               </div>
             </div>
-            <div className="flex items-start gap-3">
-              <CheckCircle2 className="h-4 w-4 text-[#16A34A] mt-0.5 shrink-0" />
+            <div className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+              <CheckCircle2 className="h-4 w-4 text-[#22C55E] mt-0.5 shrink-0" />
               <div>
                 <div className="text-xs font-semibold text-slate-100">
                   Resilient Offline Desktop &amp; Browser POS
@@ -119,9 +125,9 @@ export function LoginScreen({ appTitle }: { appTitle: string }) {
           </div>
         </div>
 
-        <div className="flex items-center justify-between text-xs text-slate-400 border-t border-slate-800 pt-6">
+        <div className="relative z-10 flex items-center justify-between text-xs text-slate-400 border-t border-white/10 pt-6">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-[#2563EB]" />
+            <ShieldCheck className="h-4 w-4 text-[#3B82F6]" />
             <span>Supabase Auth &amp; RLS Protected</span>
           </div>
           <span>v1.0 Enterprise</span>
@@ -129,9 +135,9 @@ export function LoginScreen({ appTitle }: { appTitle: string }) {
       </div>
 
       <div className="lg:col-span-7 flex flex-col items-center justify-center p-6 sm:p-10">
-        <div className="w-full max-w-[420px]">
+        <div className="w-full max-w-[430px]">
           <div className="flex items-center gap-2.5 mb-6 lg:hidden">
-            <div className="h-8 w-8 rounded-md bg-[#0F172A] flex items-center justify-center font-bold text-xs text-white">
+            <div className="h-8 w-8 rounded-lg bg-[#0F172A] flex items-center justify-center font-bold text-xs text-white">
               RE
             </div>
             <div>
@@ -142,7 +148,7 @@ export function LoginScreen({ appTitle }: { appTitle: string }) {
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+          <div className="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-[0_12px_36px_-10px_rgba(15,23,42,0.12)] overflow-hidden">
             <div className="px-7 pt-7 pb-5 border-b border-[#E2E8F0] dark:border-slate-800">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#2563EB]">

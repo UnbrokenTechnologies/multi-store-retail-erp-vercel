@@ -1,8 +1,11 @@
 import { getNextPublicEnv } from '../../scripts/next-env.mjs';
 
 /** @type {import('next').NextConfig} */
+const isStaticExport = process.env.NEXT_OUTPUT_MODE === 'export';
+
 const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
+  ...(isStaticExport ? { output: 'export', images: { unoptimized: true } } : {}),
   env: getNextPublicEnv(),
   transpilePackages: [
     '@multi-store-retail-erp/ui',

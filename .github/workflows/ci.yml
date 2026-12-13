@@ -1,4 +1,4 @@
-name: Retail ERP CI
+name: Retail ERP CI (Zero-Subscription Hybrid & Vercel)
 
 on:
   push:
@@ -16,7 +16,10 @@ jobs:
           node-version: '22'
           cache: 'npm'
       - run: npm ci
+      - run: npm run verify:readiness
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test
       - run: npm run build
+      - name: Verify Cloudflare Pages static export build
+        run: npm run build:pages

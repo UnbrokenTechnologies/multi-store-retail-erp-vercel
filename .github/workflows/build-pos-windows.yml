@@ -1,0 +1,46 @@
+name: Build Windows POS Desktop EXE
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_channel:
+        description: 'Release channel (beta for testing, latest only on approved release tags)'
+        required: true
+        default: 'beta'
+  push:
+    tags:
+      - 'pos-v*'
+
+jobs:
+  build-windows-pos:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run test
+      - name: Build shared workspace dependencies
+        run: npx turbo run build --filter=@multi-store-retail-erp/pos-desktop...
+      - name: Package Windows NSIS Installer
+        run: npm run build:windows
+      - name: Upload Windows Installer Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: retail-erp-pos-windows-installer
+          path: apps/pos-desktop/release/*.exe
+          retention-days: 14
+      - name: Publish Tag Release (Only on pos-v* tags)
+        if: startsWith(github.ref, 'refs/tags/pos-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: true
+          files: |
+            apps/pos-desktop/release/*.exe
+            apps/pos-desktop/release/*.yml
+            apps/pos-desktop/release/*.blockmap

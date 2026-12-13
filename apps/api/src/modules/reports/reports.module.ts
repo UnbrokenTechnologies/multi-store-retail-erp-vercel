@@ -1,16 +1,28 @@
-import { Controller, Get, Module, Query } from '@nestjs/common';
+import { Body, Controller, Get, Module, NotFoundException, Param, Post, Query, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import type { AuthenticatedContext } from '@multi-store-retail-erp/types';
 import {
   getFinancialYearBounds,
   getFinancialYearQuarter,
   isDateInFinancialYear,
 } from '@multi-store-retail-erp/utils';
+import { z } from 'zod';
 import { AppCacheService } from '../../common/app-cache.service';
 import { CurrentUser } from '../../common/current-user.decorator';
 import { RequirePermissions } from '../../common/permissions.decorator';
 import { SupabaseService } from '../../common/supabase.service';
-import { resolveLocationAccess, resolveTenantId, unwrapSupabase } from '../../common/tenant-db.helper';
+import { resolveCompanyId, resolveLocationAccess, resolveTenantId, unwrapSupabase } from '../../common/tenant-db.helper';
+import { ZodValidationPipe } from '../../common/zod-validation.pipe';
+import { JobsModule } from '../jobs/jobs.module';
+import { JobsService } from '../jobs/jobs.service';
+
+const EnqueueReportJobSchema = z.object({
+  reportType: z.enum(['sales', 'stock', 'audit', 'gst', 'company_all']),
+  format: z.enum(['json', 'csv', 'tsv', 'html_pdf']).default('csv'),
+  locationId: z.string().uuid().optional(),
+  filters: z.record(z.unknown()).default({}),
+});
 
 @ApiTags('Reports & Analytics')
 @ApiBearerAuth()
@@ -19,6 +31,7 @@ export class ReportsController {
   constructor(
     private readonly supabaseService: SupabaseService,
     private readonly cache: AppCacheService,
+    private readonly jobsService: JobsService,
   ) {}
 
   @Get('company-dashboard')
@@ -761,7 +774,74 @@ export class ReportsController {
       };
     });
   }
+
+  @Post('jobs')
+  @RequirePermissions('reports.company:view', 'reports.pos:view', 'reports.inventory:view', 'reports.audit:view')
+  @ApiOperation({ summary: 'Enqueue a durable async report export job (CSV, Excel TSV, Printable HTML/PDF)' })
+  async enqueueReportJob(
+    @CurrentUser() user: AuthenticatedContext,
+    @Body(new ZodValidationPipe(EnqueueReportJobSchema)) body: z.infer<typeof EnqueueReportJobSchema>,
+  ) {
+    const tid = resolveTenantId(user);
+    const cid = resolveCompanyId(user);
+    if (body.locationId) resolveLocationAccess(user, body.locationId);
+    const reportJob = await this.jobsService.enqueueReportJob({
+      tenantId: tid,
+      companyId: cid,
+      locationId: body.locationId ?? null,
+      requestedByEmployeeId: user.employeeId,
+      reportType: body.reportType,
+      format: body.format,
+      filters: body.filters,
+    });
+    // Process immediately when small enough; durable job remains safely resumable if interrupted
+    await this.jobsService.processDueJobs(tid, `report-${user.employeeId.slice(0, 6)}`, 2);
+    return this.jobsService.getReportJob(tid, reportJob.id);
+  }
+
+  @Get('jobs')
+  @RequirePermissions('reports.company:view', 'reports.pos:view', 'reports.inventory:view', 'reports.audit:view')
+  @ApiOperation({ summary: 'List async report export jobs' })
+  async listReportJobs(@CurrentUser() user: AuthenticatedContext) {
+    return this.jobsService.listReportJobs(resolveTenantId(user));
+  }
+
+  @Get('jobs/:id')
+  @RequirePermissions('reports.company:view', 'reports.pos:view', 'reports.inventory:view', 'reports.audit:view')
+  @ApiOperation({ summary: 'Get async report job status & metadata' })
+  async getReportJob(@CurrentUser() user: AuthenticatedContext, @Param('id') id: string) {
+    const job = await this.jobsService.getReportJob(resolveTenantId(user), id);
+    const meta = { ...job };
+    delete meta.content;
+    return meta;
+  }
+
+  @Get('jobs/:id/download')
+  @RequirePermissions('reports.company:view', 'reports.pos:view', 'reports.inventory:view', 'reports.audit:view')
+  @ApiOperation({ summary: 'Download completed async report export within payload safety bounds' })
+  async downloadReportJob(
+    @CurrentUser() user: AuthenticatedContext,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const job = await this.jobsService.getReportJob(resolveTenantId(user), id);
+    if (job.status !== 'completed' || !job.content) {
+      throw new NotFoundException(`Report job ${id} is not ready (status: ${job.status})`);
+    }
+    const ext = job.format === 'tsv' ? 'xls' : job.format === 'html_pdf' ? 'html' : job.format;
+    const mime =
+      job.format === 'csv'
+        ? 'text/csv; charset=utf-8'
+        : job.format === 'tsv'
+          ? 'application/vnd.ms-excel; charset=utf-8'
+          : job.format === 'html_pdf'
+            ? 'text/html; charset=utf-8'
+            : 'application/json; charset=utf-8';
+    res.setHeader('Content-Type', mime);
+    res.setHeader('Content-Disposition', `attachment; filename="${job.reportType}-${job.id.slice(0, 8)}.${ext}"`);
+    res.send(job.content);
+  }
 }
 
-@Module({ controllers: [ReportsController] })
+@Module({ imports: [JobsModule], controllers: [ReportsController] })
 export class ReportsModule {}

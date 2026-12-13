@@ -3,12 +3,10 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { AlertTriangle, Boxes, Download, History } from 'lucide-react';
-import { toCsv } from '@multi-store-retail-erp/report-engine';
+import { AlertTriangle, Boxes, History } from 'lucide-react';
 import {
   apiFetch,
   Badge,
-  Button,
   Card,
   CardContent,
   CardHeader,
@@ -16,6 +14,7 @@ import {
   DataTable,
   KpiCard,
   LoadingSkeleton,
+  ReportExportActions,
   useErp,
 } from '@multi-store-retail-erp/ui';
 
@@ -57,7 +56,7 @@ const MOVE_COLS: ColumnDef<MovementRow, unknown>[] = [
 ];
 
 export function InventoryReportsView() {
-  const { selection, user, pushToast } = useErp();
+  const { selection, user } = useErp();
   const qParam = selection.locationId ? `?locationId=${encodeURIComponent(selection.locationId)}` : '';
 
   const stockQuery = useQuery({
@@ -77,22 +76,6 @@ export function InventoryReportsView() {
   const moveRows = movesQuery.data ?? [];
   const lowStockCount = stockRows.filter((r) => Number(r.quantity) <= 5).length;
 
-  function exportStock() {
-    if (stockRows.length === 0) {
-      pushToast({ title: 'Nothing to export', description: 'No stock balance lines available.', variant: 'warning' });
-      return;
-    }
-    const csv = toCsv(stockRows);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'inventory-report.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-    pushToast({ title: 'Inventory CSV exported', description: `${stockRows.length} stock rows saved.`, variant: 'success' });
-  }
-
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -104,10 +87,11 @@ export function InventoryReportsView() {
       <Card>
         <CardHeader>
           <CardTitle>Current Stock Summary (`report_stock`)</CardTitle>
-          <Button size="sm" variant="outline" onClick={exportStock}>
-            <Download className="h-3.5 w-3.5" />
-            Export CSV
-          </Button>
+          <ReportExportActions
+            title="Current Stock Summary Report"
+            filename="inventory-report"
+            rows={stockRows}
+          />
         </CardHeader>
         <CardContent>
           <DataTable data={stockRows} columns={STOCK_COLS} />
@@ -117,6 +101,11 @@ export function InventoryReportsView() {
       <Card>
         <CardHeader>
           <CardTitle>Auditable Stock Movement Ledger</CardTitle>
+          <ReportExportActions
+            title="Auditable Stock Movement Ledger"
+            filename="inventory-movements-report"
+            rows={moveRows}
+          />
         </CardHeader>
         <CardContent>
           <DataTable data={moveRows} columns={MOVE_COLS} />

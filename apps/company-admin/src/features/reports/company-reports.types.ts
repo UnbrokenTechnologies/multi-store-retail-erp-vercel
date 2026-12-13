@@ -1,12 +1,17 @@
 export type CompanyReportTab =
   | 'overview'
   | 'sales'
-  | 'gst_returns'
-  | 'payments_memberships'
+  | 'invoices'
+  | 'gst'
+  | 'returns'
+  | 'payments'
+  | 'memberships'
   | 'purchases'
   | 'inventory'
+  | 'transfers'
   | 'audits'
-  | 'hr_logs';
+  | 'payroll'
+  | 'activity';
 
 export interface CompanyAllReportsResponse {
   period: {

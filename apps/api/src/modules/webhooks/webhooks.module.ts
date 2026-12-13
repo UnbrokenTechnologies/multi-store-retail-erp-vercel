@@ -1,5 +1,7 @@
-import { Body, Controller, Headers, Module, Param, Post, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Headers, Module, Param, Post, Req, UnauthorizedException } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { RawBodyRequest } from '@nestjs/common';
+import type { Request } from 'express';
 import { getPaymentProviderAdapter } from '@multi-store-retail-erp/payment-engine';
 import type { PaymentProviderCode } from '@multi-store-retail-erp/types';
 import { Public } from '../../common/permissions.decorator';
@@ -17,11 +19,12 @@ export class WebhooksController {
     @Param('tenantId') tenantId: string,
     @Param('provider') providerCode: PaymentProviderCode,
     @Headers('x-webhook-signature') signature: string | undefined,
+    @Req() req: RawBodyRequest<Request>,
     @Body() body: { eventRef: string; orderId?: string; status?: string; amountMinor?: number },
   ) {
     const adapter = getPaymentProviderAdapter(providerCode);
     const secret = process.env[`${providerCode.toUpperCase()}_WEBHOOK_SECRET`] || 'mock-webhook-secret';
-    const rawBody = JSON.stringify(body);
+    const rawBody = req.rawBody ? req.rawBody.toString('utf8') : JSON.stringify(body);
     const verified = adapter.verifyWebhookSignature(rawBody, signature ?? '', secret);
 
     if (!verified) {

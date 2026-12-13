@@ -19,12 +19,14 @@ import { ExchangesModule } from './modules/exchanges/exchanges.module';
 import { HealthModule } from './modules/health/health.module';
 import { HrModule } from './modules/hr/hr.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
+import { JobsModule } from './modules/jobs/jobs.module';
 import { LoyaltyModule } from './modules/loyalty/loyalty.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { PermissionsModule } from './modules/permissions/permissions.module';
 import { ProductsModule } from './modules/products/products.module';
 import { PromotionsModule } from './modules/promotions/promotions.module';
 import { PurchasesModule } from './modules/purchases/purchases.module';
+import { QuotasModule } from './modules/quotas/quotas.module';
 import { RecoveryModule } from './modules/recovery/recovery.module';
 import { ReconciliationModule } from './modules/reconciliation/reconciliation.module';
 import { RefundsModule } from './modules/refunds/refunds.module';
@@ -91,6 +93,8 @@ import { WebhooksModule } from './modules/webhooks/webhooks.module';
     DevicesModule,
     SynchronizationModule,
     BackupModule,
+    JobsModule,
+    QuotasModule,
     RecoveryModule,
     SettingsModule,
     ActivityLogsModule,

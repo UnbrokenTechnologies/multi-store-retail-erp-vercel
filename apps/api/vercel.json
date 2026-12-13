@@ -1,0 +1,22 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "version": 2,
+  "installCommand": "npm install --prefix ../..",
+  "buildCommand": "npx turbo run build --filter=@multi-store-retail-erp/api",
+  "functions": {
+    "src/main.ts": {
+      "maxDuration": 60,
+      "memory": 1024
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/v1/internal/cron/daily-backup",
+      "schedule": "30 18 * * *"
+    },
+    {
+      "path": "/api/v1/internal/cron/reconcile-and-retry",
+      "schedule": "0 19 * * *"
+    }
+  ]
+}

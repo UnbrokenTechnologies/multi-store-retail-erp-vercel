@@ -194,7 +194,51 @@ function registerIpcHandlers() {
       activeBillingInProgress,
       pendingOutboxCount: Number(row?.pending ?? 0),
       schemaVersion: CURRENT_SQLITE_SCHEMA_VERSION,
+      appVersion: app.getVersion(),
+      updateChannel: process.env.UPDATE_CHANNEL || 'beta',
     };
+  });
+
+  ipcMain.handle('erp:check-for-updates', async () => {
+    try {
+      const { autoUpdater } = require('electron-updater');
+      autoUpdater.autoDownload = false;
+      autoUpdater.channel = process.env.UPDATE_CHANNEL || 'beta';
+      if (process.env.POS_UPDATE_URL) {
+        autoUpdater.setFeedURL({ provider: 'generic', url: process.env.POS_UPDATE_URL });
+      }
+      const res = await autoUpdater.checkForUpdates();
+      return {
+        checked: true,
+        updateAvailable: Boolean(res?.updateInfo?.version && res.updateInfo.version !== app.getVersion()),
+        currentVersion: app.getVersion(),
+        latestVersion: res?.updateInfo?.version ?? app.getVersion(),
+        releaseNotes: res?.updateInfo?.releaseNotes ?? null,
+      };
+    } catch (err) {
+      return {
+        checked: false,
+        updateAvailable: false,
+        currentVersion: app.getVersion(),
+        error: err instanceof Error ? err.message : 'Update check unavailable in unpacked dev mode',
+      };
+    }
+  });
+
+  ipcMain.handle('erp:install-update-when-idle', () => {
+    if (activeBillingInProgress) {
+      throw new Error('Cannot apply software update during active billing, payment, or printing');
+    }
+    const preUpdateBackup = createSqliteBackup({
+      db: offlineDb,
+      dbPath: userDataDbPath,
+      dirs: posDirs,
+      triggerType: 'pre_update',
+      retentionDays: 90,
+    });
+    const { autoUpdater } = require('electron-updater');
+    autoUpdater.quitAndInstall(false, true);
+    return { installing: true, preUpdateBackupId: preUpdateBackup.backupId };
   });
 }
 
@@ -242,7 +286,7 @@ app.whenReady().then(() => {
       responseHeaders: {
         ...details.responseHeaders,
         'Content-Security-Policy': [
-          "default-src 'self' http://localhost:* http://127.0.0.1:* https://*.supabase.co; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' http://localhost:* http://127.0.0.1:* https://*.supabase.co wss://*.supabase.co;",
+          "default-src 'self' http://localhost:* http://127.0.0.1:* https://*.supabase.co https://*.pages.dev https://*.vercel.app; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' http://localhost:* http://127.0.0.1:* https://*.supabase.co wss://*.supabase.co https://*.pages.dev https://*.workers.dev https://*.vercel.app https://*.trycloudflare.com;",
         ],
       },
     });

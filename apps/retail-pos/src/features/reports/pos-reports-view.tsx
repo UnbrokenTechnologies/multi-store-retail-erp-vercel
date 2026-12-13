@@ -3,14 +3,12 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { BarChart3, Download, IndianRupee, Receipt } from 'lucide-react';
+import { BarChart3, IndianRupee, Receipt } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { toCsv, toExcelTsv } from '@multi-store-retail-erp/report-engine';
 import { formatInrFromMinor, getFinancialYearBounds } from '@multi-store-retail-erp/utils';
 import {
   apiFetch,
   Badge,
-  Button,
   Card,
   CardContent,
   CardHeader,
@@ -19,6 +17,7 @@ import {
   ErrorState,
   KpiCard,
   LoadingSkeleton,
+  ReportExportActions,
   Select,
   useErp,
 } from '@multi-store-retail-erp/ui';
@@ -50,18 +49,8 @@ const COLUMNS: ColumnDef<SalesReportRow, unknown>[] = [
   },
 ];
 
-function downloadText(content: string, filename: string, mime: string) {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 export function PosReportsView() {
-  const { selection, user, pushToast } = useErp();
+  const { selection, user } = useErp();
   const activeFy = getFinancialYearBounds(new Date(), 4);
   const [fyFilter, setFyFilter] = useState(String(activeFy.fyStartYear));
 
@@ -171,46 +160,11 @@ export function PosReportsView() {
       <Card>
         <CardHeader>
           <CardTitle>Daily Sales Breakdown</CardTitle>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                if (rows.length === 0) {
-                  pushToast({ title: 'Nothing to export', description: 'No daily sales rows in period.', variant: 'warning' });
-                  return;
-                }
-                downloadText(
-                  toCsv(rows.map((r) => ({ ...r, revenueInr: (r.total_minor / 100).toFixed(2) }))),
-                  'pos-sales-report.csv',
-                  'text/csv;charset=utf-8',
-                );
-                pushToast({ title: 'POS CSV exported', description: `${rows.length} daily records saved.`, variant: 'success' });
-              }}
-            >
-              <Download className="h-3.5 w-3.5" />
-              CSV
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                if (rows.length === 0) {
-                  pushToast({ title: 'Nothing to export', description: 'No daily sales rows in period.', variant: 'warning' });
-                  return;
-                }
-                downloadText(
-                  toExcelTsv(rows.map((r) => ({ ...r, revenueInr: (r.total_minor / 100).toFixed(2) }))),
-                  'pos-sales-report.xls',
-                  'application/vnd.ms-excel',
-                );
-                pushToast({ title: 'POS Excel exported', description: `${rows.length} daily records saved.`, variant: 'success' });
-              }}
-            >
-              <Download className="h-3.5 w-3.5" />
-              Excel
-            </Button>
-          </div>
+          <ReportExportActions
+            title="POS Daily Sales Report"
+            filename="pos-sales-report"
+            rows={rows.map((r) => ({ ...r, revenueInr: (r.total_minor / 100).toFixed(2) }))}
+          />
         </CardHeader>
         <CardContent>
           <DataTable

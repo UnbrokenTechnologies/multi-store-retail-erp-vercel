@@ -1,6 +1,6 @@
-import { buildPrintableReportHtml, toCsv, toExcelTsv } from '@multi-store-retail-erp/report-engine';
+import { buildPrintableReportHtml, rowsToPdfBytes, toCsv, toExcelTsv } from '@multi-store-retail-erp/report-engine';
 
-function triggerDownload(content: string, filename: string, mime: string) {
+function triggerDownload(content: BlobPart, filename: string, mime: string) {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -20,6 +20,11 @@ export function downloadReportExcel<T extends object>(rows: T[], filename: strin
     `${filename}.xls`,
     'application/vnd.ms-excel;charset=utf-8',
   );
+}
+
+export function downloadReportPdf<T extends object>(title: string, rows: T[], filename: string) {
+  const bytes = rowsToPdfBytes(title, rows);
+  triggerDownload(new Uint8Array(bytes).buffer, `${filename}.pdf`, 'application/pdf');
 }
 
 export function printReportRows<T extends object>(title: string, rows: T[]) {

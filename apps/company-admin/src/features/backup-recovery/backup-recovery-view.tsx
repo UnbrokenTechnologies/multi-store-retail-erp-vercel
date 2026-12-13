@@ -58,7 +58,8 @@ type BackupSubmodule =
   | 'recovery-history'
   | 'sync-conflicts'
   | 'maintenance'
-  | 'settings';
+  | 'settings'
+  | 'free-quotas';
 
 const SUBMODULES: Array<{ key: BackupSubmodule; label: string }> = [
   { key: 'overview', label: 'Backup Overview' },
@@ -76,6 +77,7 @@ const SUBMODULES: Array<{ key: BackupSubmodule; label: string }> = [
   { key: 'sync-conflicts', label: 'Sync Conflicts' },
   { key: 'maintenance', label: 'Maintenance Mode' },
   { key: 'settings', label: 'Backup Settings' },
+  { key: 'free-quotas', label: 'Free Quotas & Usage' },
 ];
 
 interface StoreOption {
@@ -174,6 +176,30 @@ export function BackupRecoveryView() {
     queryFn: () => apiFetch<StoreOption[]>('/stores'),
   });
 
+  const quotasQuery = useQuery({
+    queryKey: ['dr-free-quotas'],
+    queryFn: () =>
+      apiFetch<{
+        zeroMandatorySubscriptionTargetInr: number;
+        thresholds: { warningPercent: number; highPercent: number; criticalPercent: number };
+        warnings: string[];
+        measuredAt: string;
+        metrics: Array<{
+          provider: string;
+          metricKey: string;
+          label: string;
+          usedValue: number | null;
+          limitValue: number;
+          unit: string;
+          usagePercent: number | null;
+          thresholdLevel: string;
+          source: string;
+          notes: string;
+        }>;
+        topTables: Array<{ tableName: string; estimatedRows: number; totalBytes: number }>;
+      }>('/quotas/summary'),
+  });
+
   useEffect(() => {
     if (overviewQuery.data?.settings && !settingsForm) {
       setSettingsForm(overviewQuery.data.settings);
@@ -188,6 +214,7 @@ export function BackupRecoveryView() {
       qc.invalidateQueries({ queryKey: ['dr-recovery-history'] }),
       qc.invalidateQueries({ queryKey: ['dr-sync-conflicts'] }),
       qc.invalidateQueries({ queryKey: ['dr-maintenance-status'] }),
+      qc.invalidateQueries({ queryKey: ['dr-free-quotas'] }),
     ]);
   }
 
@@ -246,14 +273,21 @@ export function BackupRecoveryView() {
 
   async function handleDownloadBackup(id: string) {
     try {
-      const link = await apiFetch<{ downloadUrl: string; warning: string }>(`/backups/${id}/download`);
+      const link = await apiFetch<{
+        downloadUrl: string;
+        warning: string;
+        directObjectStorage?: boolean;
+      }>(`/backups/${id}/download`);
       const apiBase =
         process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, '').replace(/\/api\/v1$/, '') ||
         'http://127.0.0.1:4000';
       const token =
         typeof window !== 'undefined' ? window.sessionStorage.getItem('erp_access_token') : null;
-      const resp = await fetch(`${apiBase}/api/v1${link.downloadUrl}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      const targetUrl = link.directObjectStorage
+        ? link.downloadUrl
+        : `${apiBase}/api/v1${link.downloadUrl}`;
+      const resp = await fetch(targetUrl, {
+        headers: !link.directObjectStorage && token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!resp.ok) throw new Error(`Download failed (${resp.status})`);
       const blob = await resp.blob();
@@ -1285,6 +1319,94 @@ export function BackupRecoveryView() {
                     </Button>
                   </div>
                 </form>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeTab === 'free-quotas' && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center justify-between text-sm">
+                  <span>Zero-Subscription Free Quota &amp; Capacity Monitor (₹0/mo Target)</span>
+                  <Badge variant="primary">
+                    Thresholds: {quotasQuery.data?.thresholds.warningPercent ?? 70}% /{' '}
+                    {quotasQuery.data?.thresholds.highPercent ?? 85}% /{' '}
+                    {quotasQuery.data?.thresholds.criticalPercent ?? 95}%
+                  </Badge>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {quotasQuery.data?.warnings && quotasQuery.data.warnings.length > 0 && (
+                  <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                    {quotasQuery.data.warnings.map((w) => (
+                      <div key={w}>Warning: {w}</div>
+                    ))}
+                  </div>
+                )}
+                <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+                  {(quotasQuery.data?.metrics ?? []).map((m) => (
+                    <div
+                      key={m.metricKey}
+                      className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 text-xs space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-900 dark:text-slate-100">
+                          {m.label}
+                        </span>
+                        <Badge
+                          variant={
+                            m.thresholdLevel === 'critical_95'
+                              ? 'error'
+                              : m.thresholdLevel === 'warning_85' || m.thresholdLevel === 'warning_70'
+                                ? 'warning'
+                                : m.source === 'measured'
+                                  ? 'success'
+                                  : 'neutral'
+                          }
+                        >
+                          {m.source === 'measured' ? `${m.usagePercent ?? 0}%` : 'Unmeasured'}
+                        </Badge>
+                      </div>
+                      <div className="text-slate-600 dark:text-slate-300">
+                        Provider: <strong>{m.provider}</strong>
+                      </div>
+                      <div className="text-slate-600 dark:text-slate-300">
+                        Usage:{' '}
+                        {m.usedValue === null
+                          ? `Unavailable (Limit: ${m.limitValue.toLocaleString()} ${m.unit})`
+                          : m.unit === 'bytes'
+                            ? `${formatBytes(m.usedValue)} / ${formatBytes(m.limitValue)}`
+                            : `${m.usedValue.toLocaleString()} / ${m.limitValue.toLocaleString()} ${m.unit}`}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">{m.notes}</div>
+                    </div>
+                  ))}
+                </div>
+                {quotasQuery.data?.topTables && quotasQuery.data.topTables.length > 0 && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 dark:border-slate-800 text-left">
+                          <th className="py-2 pr-3">PostgreSQL Table</th>
+                          <th className="py-2 pr-3">Estimated Rows</th>
+                          <th className="py-2">Total Size</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {quotasQuery.data.topTables.map((t) => (
+                          <tr
+                            key={t.tableName}
+                            className="border-b border-slate-100 dark:border-slate-800/60"
+                          >
+                            <td className="py-1.5 pr-3 font-mono">{t.tableName}</td>
+                            <td className="py-1.5 pr-3">{t.estimatedRows.toLocaleString()}</td>
+                            <td className="py-1.5">{formatBytes(t.totalBytes)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </CardContent>
             </Card>
           )}

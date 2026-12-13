@@ -14,16 +14,26 @@
   },
   "dependencies": {
     "@multi-store-retail-erp/hardware": "*",
-    "@multi-store-retail-erp/sync-engine": "*"
+    "@multi-store-retail-erp/sync-engine": "*",
+    "electron-updater": "^6.3.9"
   },
   "devDependencies": {
     "electron": "35.7.5",
     "electron-builder": "^26.0.0"
   },
   "build": {
-    "appId": "com.retailerp.posdesktop",
-    "productName": "Retail ERP POS",
+    "appId": "com.retailerp.posdesktop.verceltest",
+    "productName": "Retail ERP POS Test",
     "electronVersion": "35.7.5",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "replace-with-github-owner",
+        "repo": "multi-store-retail-erp-vercel",
+        "channel": "beta",
+        "releaseType": "prerelease"
+      }
+    ],
     "directories": {
       "output": "release"
     },

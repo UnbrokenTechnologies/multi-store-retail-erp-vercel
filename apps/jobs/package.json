@@ -1,0 +1,22 @@
+{
+  "name": "@multi-store-retail-erp/jobs",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/worker.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node --env-file=../../.env dist/worker.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@nestjs/core": "^11.1.3",
+    "@multi-store-retail-erp/api": "*",
+    "@multi-store-retail-erp/config": "*",
+    "reflect-metadata": "^0.2.2"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3"
+  }
+}

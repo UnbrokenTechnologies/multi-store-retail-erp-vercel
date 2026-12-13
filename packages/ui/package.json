@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@multi-store-retail-erp/config": "*",
+    "@multi-store-retail-erp/report-engine": "*",
     "@multi-store-retail-erp/types": "*",
     "@multi-store-retail-erp/utils": "*",
     "@tanstack/react-table": "^8.21.3",

@@ -39,7 +39,29 @@ export function createDrizzlePgPool(connectionString = process.env.DATABASE_URL)
   if (!connectionString) {
     return null;
   }
-  const pool = new Pool({ connectionString, max: 20 });
+  const isServerless =
+    process.env.VERCEL === '1' ||
+    process.env.SERVERLESS_MODE === 'true' ||
+    Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME);
+  const configuredMax = Number(process.env.PG_POOL_MAX);
+  const maxConnections =
+    Number.isFinite(configuredMax) && configuredMax > 0
+      ? configuredMax
+      : isServerless
+        ? 3
+        : 10;
+
+  const isLocalHost =
+    connectionString.includes('localhost') || connectionString.includes('127.0.0.1');
+
+  const pool = new Pool({
+    connectionString,
+    max: maxConnections,
+    idleTimeoutMillis: isServerless ? 10_000 : 30_000,
+    connectionTimeoutMillis: 10_000,
+    allowExitOnIdle: isServerless,
+    ssl: isLocalHost ? undefined : { rejectUnauthorized: false },
+  });
   const db = drizzle(pool, { schema });
   return { pool, db };
 }

@@ -3,12 +3,10 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { AlertCircle, CheckCircle2, ClipboardList, Download } from 'lucide-react';
-import { toCsv } from '@multi-store-retail-erp/report-engine';
+import { AlertCircle, CheckCircle2, ClipboardList } from 'lucide-react';
 import {
   apiFetch,
   Badge,
-  Button,
   Card,
   CardContent,
   CardHeader,
@@ -17,6 +15,7 @@ import {
   ErrorState,
   KpiCard,
   LoadingSkeleton,
+  ReportExportActions,
   useErp,
 } from '@multi-store-retail-erp/ui';
 
@@ -72,17 +71,6 @@ export function AuditReportsView() {
   const missingCount = rows.filter((r) => Number(r.variance) < 0).length;
   const matchedCount = rows.filter((r) => Number(r.variance) === 0).length;
 
-  function exportCsv() {
-    const csv = toCsv(rows);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'stock-audit-variance.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -94,10 +82,11 @@ export function AuditReportsView() {
       <Card>
         <CardHeader>
           <CardTitle>Stock Audit Variance Report (`report_audit`)</CardTitle>
-          <Button size="sm" variant="outline" onClick={exportCsv}>
-            <Download className="h-3.5 w-3.5" />
-            Export CSV
-          </Button>
+          <ReportExportActions
+            title="Stock Audit Variance Report"
+            filename="stock-audit-variance"
+            rows={rows}
+          />
         </CardHeader>
         <CardContent>
           <DataTable data={rows} columns={COLUMNS} />

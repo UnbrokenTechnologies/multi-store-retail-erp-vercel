@@ -16,6 +16,11 @@ export const EnvSchema = z.object({
   COMPANY_ADMIN_PORT: z.coerce.number().int().positive().default(3003),
   API_PORT: z.coerce.number().int().positive().default(4000),
   API_HOST: z.string().default('127.0.0.1'),
+  SERVERLESS_MODE: z.enum(['true', 'false']).optional(),
+  DISABLE_IN_PROCESS_SCHEDULER: z.enum(['true', 'false']).optional(),
+  PG_POOL_MAX: z.coerce.number().int().positive().max(30).optional(),
+  CRON_SECRET: z.string().min(16).optional(),
+  NEXT_OUTPUT_MODE: z.enum(['default', 'export']).default('default'),
   CORS_ORIGINS: z
     .string()
     .default(
@@ -30,13 +35,29 @@ export const EnvSchema = z.object({
   BACKUP_ENCRYPTION_KEY: z.string().min(16).optional(),
   BACKUP_SUPABASE_BUCKET: z.string().default('erp-backups-private'),
   BACKUP_S3_BUCKET: z.string().optional(),
-  BACKUP_S3_REGION: z.string().default('ap-south-1'),
+  BACKUP_S3_REGION: z.string().default('auto'),
   BACKUP_S3_ENDPOINT: z.string().optional(),
   BACKUP_S3_ACCESS_KEY_ID: z.string().optional(),
   BACKUP_S3_SECRET_ACCESS_KEY: z.string().optional(),
   SUPABASE_ACCESS_TOKEN: z.string().optional(),
+  CLOUDFLARE_ACCOUNT_ID: z.string().optional(),
+  CLOUDFLARE_API_TOKEN: z.string().optional(),
+  QUOTA_WARN_PERCENT: z.coerce.number().min(1).max(100).default(70),
+  QUOTA_HIGH_PERCENT: z.coerce.number().min(1).max(100).default(85),
+  QUOTA_CRITICAL_PERCENT: z.coerce.number().min(1).max(100).default(95),
+  POS_USERDATA_FOLDER: z.string().default('Retail ERP POS Test'),
+  UPDATE_CHANNEL: z.enum(['beta', 'latest']).default('beta'),
   APP_VERSION: z.string().default('1.0.0'),
 });
+
+export function isServerlessRuntime(env: Record<string, string | undefined> = process.env): boolean {
+  return (
+    env.VERCEL === '1' ||
+    env.SERVERLESS_MODE === 'true' ||
+    Boolean(env.AWS_LAMBDA_FUNCTION_NAME) ||
+    Boolean(env.CF_PAGES)
+  );
+}
 
 export type AppEnvConfig = z.infer<typeof EnvSchema>;
 

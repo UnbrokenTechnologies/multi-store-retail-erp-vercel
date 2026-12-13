@@ -14,6 +14,8 @@ const ALLOWED_CHANNELS = new Set([
   'erp:backup-restore',
   'erp:set-billing-active',
   'erp:get-update-readiness',
+  'erp:check-for-updates',
+  'erp:install-update-when-idle',
 ]);
 
 function safeInvoke(channel, payload) {
@@ -37,4 +39,6 @@ contextBridge.exposeInMainWorld('retailErpDesktop', {
   restoreLocalBackup: (backupId) => safeInvoke('erp:backup-restore', { backupId }),
   setBillingActive: (active) => safeInvoke('erp:set-billing-active', active),
   getUpdateReadiness: () => safeInvoke('erp:get-update-readiness'),
+  checkForUpdates: () => safeInvoke('erp:check-for-updates'),
+  installUpdateWhenIdle: () => safeInvoke('erp:install-update-when-idle'),
 });
