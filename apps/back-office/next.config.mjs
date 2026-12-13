@@ -1,0 +1,18 @@
+import { getNextPublicEnv } from '../../scripts/next-env.mjs';
+
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  distDir: process.env.NEXT_DIST_DIR || '.next',
+  env: getNextPublicEnv(),
+  transpilePackages: [
+    '@multi-store-retail-erp/ui',
+    '@multi-store-retail-erp/config',
+    '@multi-store-retail-erp/types',
+    '@multi-store-retail-erp/utils',
+    '@multi-store-retail-erp/validation',
+    '@multi-store-retail-erp/inventory-engine',
+    '@multi-store-retail-erp/report-engine',
+  ],
+};
+
+export default nextConfig;

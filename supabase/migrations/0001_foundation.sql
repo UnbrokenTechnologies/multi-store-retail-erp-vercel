@@ -1,0 +1,14 @@
+-- Foundation only. Run through Supabase migrations.
+create table public.tenants (id uuid primary key default gen_random_uuid(), name text not null, created_at timestamptz not null default now());
+create table public.tenant_members (tenant_id uuid references public.tenants not null, user_id uuid references auth.users not null, role text not null check(role in ('owner','manager','cashier','warehouse','auditor')), primary key(tenant_id,user_id));
+create table public.locations (id uuid primary key default gen_random_uuid(), tenant_id uuid not null references public.tenants, name text not null, kind text not null check(kind in ('store','warehouse','transit')), unique(tenant_id,id));
+create table public.products (id uuid primary key default gen_random_uuid(), tenant_id uuid not null references public.tenants, name text not null, hsn text, active boolean not null default true, unique(tenant_id,id));
+create table public.product_variants (id uuid primary key default gen_random_uuid(), tenant_id uuid not null, product_id uuid not null, sku text not null, attributes jsonb not null default '{}', selling_price numeric(18,2) not null check(selling_price>=0), unique(tenant_id,id), unique(tenant_id,sku), foreign key(tenant_id,product_id) references public.products(tenant_id,id));
+create table public.stock_balances (tenant_id uuid not null, location_id uuid not null, variant_id uuid not null, quantity numeric(18,3) not null default 0, primary key(tenant_id,location_id,variant_id), foreign key(tenant_id,location_id) references public.locations(tenant_id,id), foreign key(tenant_id,variant_id) references public.product_variants(tenant_id,id));
+create table public.stock_movements (id uuid primary key default gen_random_uuid(), tenant_id uuid not null, location_id uuid not null, variant_id uuid not null, quantity_delta numeric(18,3) not null check(quantity_delta<>0), event_key text not null, reason text not null, created_at timestamptz not null default now(), unique(tenant_id,event_key), foreign key(tenant_id,location_id) references public.locations(tenant_id,id), foreign key(tenant_id,variant_id) references public.product_variants(tenant_id,id));
+alter table public.tenants enable row level security;
+alter table public.tenant_members enable row level security;
+create policy own_membership on public.tenant_members for select to authenticated using(user_id=auth.uid());
+create policy tenant_read on public.tenants for select to authenticated using(exists(select 1 from public.tenant_members m where m.tenant_id=tenants.id and m.user_id=auth.uid()));
+-- Deny direct client access to business data until location and role policies are implemented.
+do $$ declare t text; begin foreach t in array array['locations','products','product_variants','stock_balances','stock_movements'] loop execute format('alter table public.%I enable row level security',t); execute format('revoke all on public.%I from anon, authenticated',t); end loop; end $$;

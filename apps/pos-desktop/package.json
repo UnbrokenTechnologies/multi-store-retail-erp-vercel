@@ -1,0 +1,52 @@
+{
+  "name": "@multi-store-retail-erp/pos-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "author": "Retail ERP Team",
+  "description": "Retail ERP Windows Desktop POS (Electron + SQLite Offline)",
+  "main": "main.cjs",
+  "scripts": {
+    "dev": "electron .",
+    "build": "node -c main.cjs && node -c preload.cjs && node -c offline-db.cjs && node -c backup-manager.cjs",
+    "package:win": "electron-builder --win",
+    "typecheck": "node -c main.cjs && node -c preload.cjs && node -c offline-db.cjs && node -c backup-manager.cjs",
+    "lint": "eslint *.cjs"
+  },
+  "dependencies": {
+    "@multi-store-retail-erp/hardware": "*",
+    "@multi-store-retail-erp/sync-engine": "*"
+  },
+  "devDependencies": {
+    "electron": "35.7.5",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.retailerp.posdesktop",
+    "productName": "Retail ERP POS",
+    "electronVersion": "35.7.5",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "offline-db.cjs",
+      "backup-manager.cjs",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}

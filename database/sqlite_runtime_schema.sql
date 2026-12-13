@@ -1,0 +1,11 @@
+CREATE TABLE audits(tenant TEXT,id TEXT,location TEXT,sku TEXT,expected REAL,counted REAL,status TEXT,PRIMARY KEY(tenant,id));
+CREATE TABLE employee_logs(id INTEGER PRIMARY KEY,tenant TEXT,actor TEXT,action TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE employee_roles(tenant TEXT,name TEXT,permissions TEXT,PRIMARY KEY(tenant,name));
+CREATE TABLE employees(id TEXT PRIMARY KEY,tenant TEXT NOT NULL,name TEXT NOT NULL,username TEXT UNIQUE NOT NULL,password TEXT NOT NULL,active INTEGER NOT NULL,roles TEXT NOT NULL,locations TEXT NOT NULL);
+CREATE TABLE invoices(tenant TEXT,id TEXT,location TEXT,items TEXT,total INTEGER,payments TEXT,kind TEXT,original TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(tenant,id));
+CREATE TABLE ledger(id INTEGER PRIMARY KEY,tenant TEXT,location TEXT,sku TEXT,delta REAL,reason TEXT,ref TEXT);
+CREATE TABLE locations(tenant TEXT,id TEXT,name TEXT,PRIMARY KEY(tenant,id));
+CREATE TABLE products(tenant TEXT,sku TEXT,name TEXT,price INTEGER,discount INTEGER DEFAULT 0,PRIMARY KEY(tenant,sku));
+CREATE TABLE sessions(token TEXT PRIMARY KEY,employee TEXT,expires INTEGER);
+CREATE TABLE stock(tenant TEXT,location TEXT,sku TEXT,qty REAL,PRIMARY KEY(tenant,location,sku));
+CREATE TABLE tenants(id TEXT PRIMARY KEY,name TEXT);

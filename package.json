@@ -1,0 +1,45 @@
+{
+  "name": "multi-store-retail-erp",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "npm@11.21.1",
+  "description": "Enterprise Single Company, Multi-Store Retail ERP Software",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev --concurrency=12",
+    "dev:pos": "npm run dev --workspace=@multi-store-retail-erp/retail-pos",
+    "dev:back-office": "npm run dev --workspace=@multi-store-retail-erp/back-office",
+    "dev:stock-audit": "npm run dev --workspace=@multi-store-retail-erp/stock-audit",
+    "dev:company-admin": "npm run dev --workspace=@multi-store-retail-erp/company-admin",
+    "dev:api": "npm run dev --workspace=@multi-store-retail-erp/api",
+    "dev:desktop": "npm run dev --workspace=@multi-store-retail-erp/pos-desktop",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test && vitest run --config tests/vitest.config.ts",
+    "test:integration": "vitest run --config tests/vitest.config.ts tests/integration tests/security",
+    "test:e2e": "node --env-file=.env scripts/run-e2e.mjs",
+    "test:supabase": "node scripts/test-supabase.mjs",
+    "build:windows": "npm run package:win --workspace=@multi-store-retail-erp/pos-desktop",
+    "env:check": "node scripts/check-env.mjs",
+    "format": "prettier --write \"apps/**/*.{ts,tsx,js,mjs,cjs,json}\" \"packages/**/*.{ts,tsx,js,mjs,cjs,json}\" \"tests/**/*.{ts,tsx,js,mjs}\""
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "@types/node": "^22.15.0",
+    "eslint": "^9.26.0",
+    "prettier": "^3.5.3",
+    "tsup": "^8.4.0",
+    "turbo": "^2.5.3",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^3.1.3"
+  },
+  "engines": {
+    "node": ">=22.13.0",
+    "npm": ">=10.0.0"
+  }
+}

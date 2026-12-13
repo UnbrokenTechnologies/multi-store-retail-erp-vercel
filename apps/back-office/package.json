@@ -1,0 +1,36 @@
+{
+  "name": "@multi-store-retail-erp/back-office",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node ../../scripts/next-dev.mjs dev BACK_OFFICE_PORT 3001",
+    "build": "next build",
+    "start": "node ../../scripts/next-dev.mjs start BACK_OFFICE_PORT 3001",
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@multi-store-retail-erp/config": "*",
+    "@multi-store-retail-erp/inventory-engine": "*",
+    "@multi-store-retail-erp/report-engine": "*",
+    "@multi-store-retail-erp/types": "*",
+    "@multi-store-retail-erp/ui": "*",
+    "@multi-store-retail-erp/utils": "*",
+    "@multi-store-retail-erp/validation": "*",
+    "@tanstack/react-query": "^5.76.1",
+    "@tanstack/react-table": "^8.21.3",
+    "lucide-react": "^0.511.0",
+    "next": "^15.5.29",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "recharts": "^2.15.3",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.4",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "tailwindcss": "^4.1.4",
+    "typescript": "^5.8.3"
+  }
+}
